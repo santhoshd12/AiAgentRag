@@ -1,0 +1,59 @@
+# Neutrinos POC Documentation: Reels, SSD, jBPM & Alpha Case Intake
+
+## 1. Overview & System Architecture
+This Proof of Concept (POC) implements an end-to-end case intake, eligibility evaluation, and review workflow across four layers in the Neutrinos ecosystem:
+- **Neutrinos Alpha (Frontend):** User interface for case intake, document uploads (`PDF`, `JPG`, `PNG`), client-side state handoff (`sessionStorage`), and multi-column review screens.
+- **Neutrinos SSD (Server Services Designer / Backend):** REST API layer providing CRUD operations, master-data lookup wrappers, and integration endpoints for BPM and UI consumers.
+- **Neutrinos Reels (Master Data & Rules):** Centralized master data and age-based eligibility rule layer queried dynamically via tags.
+- **jBPM (Business Central & KIE Server):** Workflow orchestration engine acting as an integration bridge between SSD REST services, Reels eligibility outcomes, and human User Tasks.
+
+Supporting tooling used in the POC:
+- **Containers & Runtime:** Docker Desktop with WSL on Windows; Node.js 20 Alpine for local/containerized services; PostgreSQL (and local MySQL/Kafka in adjacent dev setups).
+- **Tunneling & API Testing:** `ngrok` for exposing local endpoints to external/cloud callbacks, validated in Postman and Swagger/OpenAPI before wiring into SSD and Alpha.
+- **Local Host Naming:** Script-based environment/URL variables (such as `bh.local` mappings) to avoid hardcoded environment URLs across nodes.
+
+## 2. Neutrinos Reels: Master Data & Tag-Based Lookup
+- **Purpose:** Stores reference datasets and eligibility parameters without baking static lookup tables into UI components.
+- **Dynamic Tag Resolution:** SSD queries Reels master data by tag names rather than hardcoding dataset IDs, entity IDs, or master data IDs. This keeps schema changes or environment promotions from breaking downstream services.
+- **Eligibility Rules:** Age-based and intake attributes are evaluated against Reels rules/master entries to determine whether a case satisfies intake criteria or requires manual/exception routing.
+- **Operational Practice:** Tag names are treated as contract keys; any rename requires coordinated updates in SSD lookup configuration and verification in Postman prior to UI demos.
+
+## 3. Neutrinos SSD: Backend APIs & Persistence
+- **Database Target:** CRUD operations persist case records in the `details` table (PostgreSQL in the POC architecture), backing form submissions and review views.
+- **Endpoint Design:**
+  - Create / intake submission (`POST`)
+  - Read / list and single-record lookup (`GET`)
+  - Update / review state changes (`PUT`/`PATCH`)
+  - Delete / cleanup for POC test records (`DELETE`)
+- **Validation Flow:**
+  1. Verify request payloads, auth headers, and status codes in Swagger and Postman.
+  2. Expose local SSD/service endpoints via `ngrok` when Business Central, KIE Server, or external testers need reachability.
+  3. Confirm database row creation and field mapping in the `details` table before binding Alpha actions.
+
+## 4. jBPM / BPM Workflows (Business Central & KIE Server)
+The POC covers two core BPM patterns:
+1. **SSD REST API Integration Process:**
+   - Uses a REST `GET` (and supporting service) node to fetch case or master data from SSD.
+   - Connects the external API response to a human **User Task** for mentor/reviewer evaluation.
+2. **Reels Eligibility & Conditional Routing Process:**
+   - Evaluates eligibility outcomes (including age-based rules and Reels data).
+   - Routes human User Tasks conditionally to actors/users such as **`krisv`** or **`wbadmin`** based on branch outcomes.
+- **Actor & Task Notes:** Confirm potential owners, group assignments, and KIE Server deployment status whenever a task fails to appear in the reviewer queue.
+
+## 5. Neutrinos Alpha: Intake UI, Uploads & State Handoff
+- **Document Uploads:** Supports `PDF`, `JPG`, and `PNG` attachments during intake.
+- **Navigation & State:** Uses `sessionStorage` to pass intake/draft state across steps and populate multi-column review screens.
+- **Review Experience:** Multi-column layout separates applicant/case metadata, eligibility status, and uploaded document inspection for screen-sharing reviews.
+
+## 6. Docker & Environment Setup
+- **Containerization:** SSD services are containerized with Docker so deployments stay consistent alongside jBPM Business Central and KIE Server.
+- **Local Verification Checklist:**
+  - Confirm Docker Desktop + WSL engine is running and required ports/volumes are mapped.
+  - Confirm `ngrok` tunnel URL is active if cloud/external BPM nodes call local APIs.
+  - Re-test auth headers and CORS/reachability in Postman after container restarts or tunnel refreshes.
+
+## 7. Common Troubleshooting & Runbook Notes
+- **404 / Unreachable Endpoint:** Check `ngrok` session expiration, container port bindings, and base URL variables (`bh.local` / environment config).
+- **401 / 403 Auth Errors:** Re-verify bearer/API headers in Postman before debugging SSD or jBPM service task mappings.
+- **Missing Master Data:** Confirm tag spelling and active dataset publishing in Reels before suspecting SSD JSON parsing.
+- **Stuck BPM Task:** Inspect KIE Server process instance variables, REST node response mapping, and User Task assignment (`krisv` vs. `wbadmin`).
